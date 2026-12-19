@@ -19,6 +19,7 @@ DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) W.chat[#W.chat + 1] = m end }
 function wipe(t) for k in pairs(t) do t[k] = nil end end
 function GetTime() return W.time end
 function GetItemInfo(link) return link, link, 1, 1, 1, "", "", 1, TYPES[link] or "INVTYPE_WEAPON" end
+function UnitGUID() return "me" end
 function UnitClass() return "x", W.class end
 function UnitIsCharmed() return W.charmed end
 function UnitInVehicle() return W.vehicle end
@@ -222,5 +223,33 @@ frame.scripts.OnEvent(frame, "UNIT_AURA", "target")
 assert(#W.yells == 0)
 frame.scripts.OnEvent(frame, "UNIT_AURA", "player")
 assert(#W.yells == 1 and W.locked.i16)
+
+-- the combat log removes the weapon before any aura shows; your own cast and other targets do not
+local function log(kind, source, dest, id)
+    frame.scripts.OnEvent(frame, "COMBAT_LOG_EVENT_UNFILTERED", 1, kind, source, "", 0, dest, "", 0, id)
+end
+load{ inv = { [16] = "axe" } }
+log("SPELL_CAST_SUCCESS", "me", "me", 605)
+log("SPELL_CAST_SUCCESS", "boss", "other", 71289)
+log("SPELL_CAST_SUCCESS", "boss", "me", 45112)
+assert(#W.yells == 0)
+log("SPELL_CAST_SUCCESS", "boss", "me", 71289)
+assert(W.locked.i16 and #W.yells == 1)
+tick(10)
+worn("axe")
+assert(W.chat[#W.chat]:find("Re%-equipped"))
+
+load{ inv = { [16] = "axe" } }
+log("SPELL_CAST_SUCCESS", "boss", "me", 28408)
+assert(W.locked.i16)
+
+-- a removal the server turns down is reported as such
+load{ inv = { [16] = "axe" } }
+local put = PutItemInBackpack
+PutItemInBackpack = ClearCursor
+SlashCmdList.MINDFUL("test 1")
+tick(8)
+PutItemInBackpack = put
+assert(W.chat[#W.chat]:find("Could not remove axe"), W.chat[#W.chat])
 
 print("all checks passed")

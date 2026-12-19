@@ -66,6 +66,14 @@ local AURAS = {
     [70923] = true, -- Uncontrollable Frenzy
     [71289] = true, -- Dominate Mind
 }
+-- Casts that apply one of the auras above under a different ID. Only the combat log sees these.
+local CASTS = {
+    [28408] = true, -- Chains of Kel'Thuzad
+    [31990] = true, -- Enslave Humanoid
+    [33676] = true, -- Incite Chaos
+    [36146] = true, -- Chains of Naberius
+    [45714] = true, -- Fog of Corruption
+}
 local SLOTS = { 16, 17, 18 } -- main hand, off hand, ranged
 local HUNTER_SLOTS = { 18, 16, 17 } -- if bag space is short, a hunter's ranged weapon matters most
 local NOT_A_WEAPON = { INVTYPE_SHIELD = true, INVTYPE_HOLDABLE = true, INVTYPE_RELIC = true }
@@ -73,8 +81,10 @@ local YELL = "I am mind controlled, crowd control me!"
 local MAX_TRIES = 20 -- half a second apart, counted only while the item is nowhere to be found
 
 local tries = {}
+local gone = {} -- slots seen empty, so the weapon really did come off
 local controlled, warnedFull = false, false
 local testUntil = 0
+local castUntil = 0 -- the combat log can report a control before the aura shows
 
 local function say(msg)
     DEFAULT_CHAT_FRAME:AddMessage("|cff88ccffMindful:|r " .. msg)
@@ -91,7 +101,7 @@ local function hasControlAura(filter)
 end
 
 local function isControlled()
-    if GetTime() < testUntil then return true end
+    if GetTime() < testUntil or GetTime() < castUntil then return true end
     -- catches controls that are missing from the list
     if UnitIsCharmed("player") and not UnitInVehicle("player") then return true end
     return hasControlAura("HARMFUL") or hasControlAura("HELPFUL")
@@ -154,9 +164,13 @@ local function reequip()
         if link and not IsInventoryItemLocked(slot) then
             local worn = GetInventoryItemLink("player", slot)
             if worn then
-                if worn == link then say("Re-equipped " .. link) end
+                if worn == link then
+                    say((gone[slot] and "Re-equipped " or "Could not remove ") .. link)
+                end
+                gone[slot] = nil
                 MindfulDB[slot] = nil -- it is back, or you put something else there
             else
+                gone[slot] = true
                 local bag, bagSlot = findInBags(link)
                 if bag then
                     -- the server may refuse (stunned, weapon swap cooldown): just try again next time
@@ -180,6 +194,7 @@ local function takeControl()
     if not controlled then
         controlled, warnedFull = true, false
         wipe(tries)
+        wipe(gone)
         say("Mind controlled, putting weapons away.")
         SendChatMessage((GetTime() < testUntil and "[test] " or "") .. YELL, "YELL")
     end
@@ -203,16 +218,25 @@ local frame = CreateFrame("Frame")
 local elapsed = 0
 
 frame:RegisterEvent("PLAYER_LOGIN")
-frame:SetScript("OnEvent", function(self, event, unit)
+frame:SetScript("OnEvent", function(self, event, unit, ...)
     if event == "PLAYER_LOGIN" then
         MindfulDB = MindfulDB or {}
         self:RegisterEvent("UNIT_AURA")
+        self:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED")
         self:SetScript("OnUpdate", function(_, delta)
             elapsed = elapsed + delta
             if elapsed < 0.5 then return end
             elapsed = 0
             update()
         end)
+    elseif event == "COMBAT_LOG_EVENT_UNFILTERED" then
+        -- unit is the timestamp here. Acting on the cast moves the weapons before the control takes hold.
+        local kind, source, _, _, dest, _, _, id = ...
+        if (kind == "SPELL_CAST_SUCCESS" or kind == "SPELL_AURA_APPLIED") and (AURAS[id] or CASTS[id])
+            and dest == UnitGUID("player") and source ~= dest then
+            castUntil = GetTime() + 1
+            takeControl()
+        end
     elseif unit == "player" and isControlled() then
         takeControl() -- react at once; restoring is left to the timer above
     end
