@@ -1,0 +1,8 @@
+## Interface: 30300
+## Title: Mindful
+## Notes: Puts your weapons away while you are mind controlled, then equips them again.
+## Author: Petar Petrov
+## Version: 1.0.0
+## SavedVariablesPerCharacter: MindfulDB
+
+Mindful.lua
