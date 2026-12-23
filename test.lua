@@ -157,16 +157,16 @@ for _, c in ipairs(cases) do
     assert((W.inv[16] == nil) == c[2], c[1])
 end
 
--- dead: wait; controlled again before restoring: keep the memory
+-- controlled again before restoring: keep the memory
 load{ inv = { [16] = "axe" } }
 W.charmed = true
 tick(2)
-W.charmed, W.dead = false, true
-tick(30)
+W.charmed = false
+tick(1)
 W.charmed = true
 tick(2)
-W.charmed, W.dead = false, false
-tick(3)
+W.charmed = false
+tick(8)
 worn("axe")
 
 -- after a reload the saved weapon is restored; a sold one is given up on
@@ -176,30 +176,24 @@ tick(30)
 worn("axe")
 assert(not next(MindfulDB))
 
--- casting long after the control, then the in-combat swap cooldown: nothing is given up
-for _, state in ipairs{ "casting", "channeling" } do
-    load{ inv = { [16] = "axe", [17] = "mace", [18] = "gun" } }
-    W.combat = true
-    SlashCmdList.MINDFUL("test 1")
-    W[state] = true
-    tick(60)
-    assert(MindfulDB[16] == "axe", state)
+-- one attempt, a second after the control; if it cannot be made or is refused, give up
+for _, state in ipairs{ "dead", "casting", "channeling", "stunned" } do
+    load{ inv = { [16] = "axe" } }
+    local equip, attempts = EquipCursorItem, 0
+    EquipCursorItem = function(to) attempts = attempts + 1; equip(to) end
+    W.charmed = true
+    tick(2)
+    W.charmed, W[state] = false, true
+    tick(2) -- control ends on the first of these
+    assert(attempts == 0 and MindfulDB[16] == "axe", state)
+    tick(10)
     W[state] = nil
-    tick(20)
-    worn("axe", "mace", "gun")
-    assert(not next(MindfulDB))
+    tick(10)
+    EquipCursorItem = equip
+    assert(attempts == (state == "stunned" and 1 or 0), state)
+    assert(not W.inv[16] and not next(MindfulDB), state)
+    assert(W.chat[#W.chat]:find("Could not re%-equip axe"), W.chat[#W.chat])
 end
-
--- refused equips: five attempts, a second apart, then give up
-load{ inv = {}, db = { [16] = "axe" } }
-W.bags[0][1], W.stunned = "axe", true
-local equip, attempts = EquipCursorItem, {}
-EquipCursorItem = function(to) attempts[#attempts + 1] = W.time; equip(to) end
-tick(30)
-EquipCursorItem = equip
-assert(#attempts == 5 and not next(MindfulDB), #attempts)
-for i = 2, 5 do assert(attempts[i] - attempts[i - 1] == 1) end
-assert(W.chat[#W.chat]:find("Could not re%-equip axe"), W.chat[#W.chat])
 
 -- one yell per control, marked when it is only a test
 load{ inv = { [16] = "axe" } }

@@ -78,10 +78,9 @@ local SLOTS = { 16, 17, 18 } -- main hand, off hand, ranged
 local HUNTER_SLOTS = { 18, 16, 17 } -- if bag space is short, a hunter's ranged weapon matters most
 local NOT_A_WEAPON = { INVTYPE_SHIELD = true, INVTYPE_HOLDABLE = true, INVTYPE_RELIC = true }
 local YELL = "I am mind controlled, crowd control me!"
-local MAX_TRIES = 5 -- equip attempts per weapon, one second apart
 
-local tries = {}
-local nextTry = 0
+local tried = {} -- slots that have had their one equip attempt
+local restoreAt = 0
 local gone = {} -- slots seen empty, so the weapon really did come off
 local controlled, warnedFull = false, false
 local testUntil = 0
@@ -158,35 +157,34 @@ local function findInBags(link)
     return nil, locked
 end
 
+-- The first pass tries each weapon once; the next one, a second later, reports how that went.
 local function reequip()
+    -- the dead and the casting cannot equip; a pending spell cursor would be cast on the weapon
+    local able = not UnitIsDeadOrGhost("player") and not SpellIsTargeting()
+        and not UnitCastingInfo("player") and not UnitChannelInfo("player")
     for _, slot in ipairs(SLOTS) do
         local link = MindfulDB[slot]
         -- a locked slot means a move is still on its way to the server
         if link and not IsInventoryItemLocked(slot) then
             local worn = GetInventoryItemLink("player", slot)
-            if worn then
-                if worn == link then
+            local bag, bagSlot
+            if not worn then
+                gone[slot] = true
+                if able and not tried[slot] then bag, bagSlot = findInBags(link) end
+            end
+            if bag then
+                tried[slot] = true
+                ClearCursor()
+                PickupContainerItem(bag, bagSlot)
+                EquipCursorItem(slot)
+                ClearCursor()
+            else
+                if not worn then
+                    say("Could not re-equip " .. link .. ", please do it by hand.")
+                elseif worn == link then
                     say((gone[slot] and "Re-equipped " or "Could not remove ") .. link)
                 end
-                gone[slot] = nil
-                MindfulDB[slot] = nil -- it is back, or you put something else there
-            else
-                gone[slot] = true
-                local bag, bagSlot = findInBags(link)
-                local locked = not bag and bagSlot -- a move in flight is not an attempt
-                if not locked and (tries[slot] or 0) >= MAX_TRIES then
-                    MindfulDB[slot] = nil
-                    say("Could not re-equip " .. link .. ", please do it by hand.")
-                elseif not locked then
-                    tries[slot] = (tries[slot] or 0) + 1
-                    if bag then
-                        -- the server may refuse (stunned, weapon swap cooldown): try again next time
-                        ClearCursor()
-                        PickupContainerItem(bag, bagSlot)
-                        EquipCursorItem(slot)
-                        ClearCursor()
-                    end
-                end
+                MindfulDB[slot] = nil
             end
         end
     end
@@ -195,7 +193,7 @@ end
 local function takeControl()
     if not controlled then
         controlled, warnedFull = true, false
-        wipe(tries)
+        wipe(tried)
         wipe(gone)
         say("Mind controlled, putting weapons away.")
         SendChatMessage((GetTime() < testUntil and "[test] " or "") .. YELL, "YELL")
@@ -207,11 +205,12 @@ local function update()
     if isControlled() then
         takeControl()
     else
-        controlled = false
-        -- the dead and the casting cannot equip; a pending spell cursor would be cast on the weapon
-        if next(MindfulDB) and GetTime() >= nextTry and not UnitIsDeadOrGhost("player") and not SpellIsTargeting()
-            and not UnitCastingInfo("player") and not UnitChannelInfo("player") then
-            nextTry = GetTime() + 1
+        if controlled then
+            controlled = false
+            restoreAt = GetTime() + 1
+        end
+        if next(MindfulDB) and GetTime() >= restoreAt then
+            restoreAt = GetTime() + 1
             reequip()
         end
     end
@@ -224,6 +223,7 @@ frame:RegisterEvent("PLAYER_LOGIN")
 frame:SetScript("OnEvent", function(self, event, unit, ...)
     if event == "PLAYER_LOGIN" then
         MindfulDB = MindfulDB or {}
+        restoreAt = GetTime() + 1
         self:RegisterEvent("UNIT_AURA")
         self:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED")
         self:SetScript("OnUpdate", function(_, delta)

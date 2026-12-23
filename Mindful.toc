@@ -2,7 +2,7 @@
 ## Title: Mindful
 ## Notes: Puts your weapons away while you are mind controlled, then equips them again.
 ## Author: Petar Petrov
-## Version: 1.0.2
+## Version: 1.0.3
 ## SavedVariablesPerCharacter: MindfulDB
 
 Mindful.lua

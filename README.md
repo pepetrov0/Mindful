@@ -12,13 +12,13 @@ When a boss or enemy player takes control of your character, your weapons go wit
 
 - **Disarms you automatically.** Main hand, off hand and ranged weapons go into your bags. Shields, held off-hand items and relics stay on.
 - **Calls for help.** Yells `I am mind controlled, crowd control me!` once per mind control.
-- **Gives your weapons back.** It waits until you are alive and not casting, channeling or targeting a spell, and retries once a second if the server refuses the swap.
+- **Gives your weapons back.** One second after the control ends, it tries once to equip them.
 - **Remembers across reloads.** Removed weapons are saved per character, so a disconnect or `/reload` does not lose track of them.
 - **Handles tight bag space.** Only ordinary bags are used, not quivers or soul bags. Hunters have their ranged weapon removed first. If your bags are full, you get a warning.
 - **Detects many kinds of control.** It combines a list of spell IDs with the game's own "charmed" flag, so controls missing from the list can still be caught.
 
 > [!NOTE]
-> Mindful tries to equip each weapon at most 5 times, one second apart. If that fails (for example, you are stunned the whole time, or you sold it), it tells you to re-equip by hand.
+> There is no second attempt. If you are dead, stunned, casting, channeling or targeting a spell at that moment, or the swap is refused for any other reason, Mindful tells you to re-equip by hand.
 
 ## Installation
 
