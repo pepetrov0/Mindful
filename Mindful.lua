@@ -78,9 +78,10 @@ local SLOTS = { 16, 17, 18 } -- main hand, off hand, ranged
 local HUNTER_SLOTS = { 18, 16, 17 } -- if bag space is short, a hunter's ranged weapon matters most
 local NOT_A_WEAPON = { INVTYPE_SHIELD = true, INVTYPE_HOLDABLE = true, INVTYPE_RELIC = true }
 local YELL = "I am mind controlled, crowd control me!"
-local MAX_TRIES = 20 -- half a second apart, counted only while the item is nowhere to be found
+local MAX_TRIES = 5 -- equip attempts per weapon, one second apart
 
 local tries = {}
+local nextTry = 0
 local gone = {} -- slots seen empty, so the weapon really did come off
 local controlled, warnedFull = false, false
 local testUntil = 0
@@ -172,17 +173,18 @@ local function reequip()
             else
                 gone[slot] = true
                 local bag, bagSlot = findInBags(link)
-                if bag then
-                    -- the server may refuse (stunned, weapon swap cooldown): just try again next time
-                    ClearCursor()
-                    PickupContainerItem(bag, bagSlot)
-                    EquipCursorItem(slot)
-                    ClearCursor()
-                elseif not bagSlot then -- missing, not merely locked
+                local locked = not bag and bagSlot -- a move in flight is not an attempt
+                if not locked and (tries[slot] or 0) >= MAX_TRIES then
+                    MindfulDB[slot] = nil
+                    say("Could not re-equip " .. link .. ", please do it by hand.")
+                elseif not locked then
                     tries[slot] = (tries[slot] or 0) + 1
-                    if tries[slot] > MAX_TRIES then
-                        MindfulDB[slot] = nil
-                        say("Could not find " .. link .. ", please re-equip by hand.")
+                    if bag then
+                        -- the server may refuse (stunned, weapon swap cooldown): try again next time
+                        ClearCursor()
+                        PickupContainerItem(bag, bagSlot)
+                        EquipCursorItem(slot)
+                        ClearCursor()
                     end
                 end
             end
@@ -207,8 +209,9 @@ local function update()
     else
         controlled = false
         -- the dead and the casting cannot equip; a pending spell cursor would be cast on the weapon
-        if next(MindfulDB) and not UnitIsDeadOrGhost("player") and not SpellIsTargeting()
+        if next(MindfulDB) and GetTime() >= nextTry and not UnitIsDeadOrGhost("player") and not SpellIsTargeting()
             and not UnitCastingInfo("player") and not UnitChannelInfo("player") then
+            nextTry = GetTime() + 1
             reequip()
         end
     end

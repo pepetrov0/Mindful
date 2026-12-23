@@ -176,8 +176,8 @@ tick(30)
 worn("axe")
 assert(not next(MindfulDB))
 
--- casting or stunned for long after the control, then the in-combat swap cooldown: nothing is given up
-for _, state in ipairs{ "casting", "channeling", "stunned" } do
+-- casting long after the control, then the in-combat swap cooldown: nothing is given up
+for _, state in ipairs{ "casting", "channeling" } do
     load{ inv = { [16] = "axe", [17] = "mace", [18] = "gun" } }
     W.combat = true
     SlashCmdList.MINDFUL("test 1")
@@ -189,6 +189,17 @@ for _, state in ipairs{ "casting", "channeling", "stunned" } do
     worn("axe", "mace", "gun")
     assert(not next(MindfulDB))
 end
+
+-- refused equips: five attempts, a second apart, then give up
+load{ inv = {}, db = { [16] = "axe" } }
+W.bags[0][1], W.stunned = "axe", true
+local equip, attempts = EquipCursorItem, {}
+EquipCursorItem = function(to) attempts[#attempts + 1] = W.time; equip(to) end
+tick(30)
+EquipCursorItem = equip
+assert(#attempts == 5 and not next(MindfulDB), #attempts)
+for i = 2, 5 do assert(attempts[i] - attempts[i - 1] == 1) end
+assert(W.chat[#W.chat]:find("Could not re%-equip axe"), W.chat[#W.chat])
 
 -- one yell per control, marked when it is only a test
 load{ inv = { [16] = "axe" } }
