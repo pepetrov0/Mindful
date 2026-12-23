@@ -54,3 +54,7 @@ lua5.1 test.lua
 ```
 
 `test.lua` is not listed in the `.toc` file, so the game never loads it.
+
+## License
+
+[MIT](LICENSE)
